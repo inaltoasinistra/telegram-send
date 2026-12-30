@@ -16,6 +16,7 @@ can be easily called from other programs.
 **Table of Contents**
 
 - [Usage](#usage)
+  - [Gotify webhook server](#gotify-webhook-server)
 - [Installation](#installation)
   - [macOS](#macos)
   - [Linux](#linux)
@@ -71,6 +72,23 @@ To send a message from stdin:
 printf 'With\nmultiple\nlines' | telegram-send --stdin
 ```
 With this option you can send the output of any program.
+
+## Gotify webhook server
+
+Start a local HTTP server that forwards Gotify-format notifications to Telegram:
+
+```shell
+telegram-send --webhook-server
+```
+
+The server listens on `127.0.0.1:58473` by default. Configure the sender to POST
+JSON with `title` and `message` fields to `http://127.0.0.1:58473/`. The title is
+sent in bold, followed by the message. Use `--webhook-host` to change the bind
+address and `--webhook-port` to change the port. Binding to a non-loopback
+address exposes the unauthenticated endpoint to that network.
+
+njMule currently requires HTTPS webhook URLs, so it cannot connect directly to
+this HTTP listener unless it allows HTTP for loopback addresses.
 
 To send a file (maximum file size of 50 MB) with an optional caption:
 ``` shell

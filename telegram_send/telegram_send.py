@@ -33,6 +33,12 @@ from telegram.constants import MessageLimit
 
 from .version import __version__
 from .utils import pre_format, split_message, get_config_path, markup
+from .webhook import (
+    create_webhook_server,
+    format_webhook_address,
+    format_webhook_start_error,
+    serve_webhook_server,
+)
 
 try:
     import readline
@@ -50,11 +56,11 @@ except ImportError:
 global_config = "/etc/telegram-send.conf"
 
 
-def main():
+def main() -> None:
     asyncio.run(run())
 
 
-async def run():
+async def run() -> None:
     parser = argparse.ArgumentParser(description="Send messages and files over Telegram.",
                                      epilog="Homepage: https://github.com/rahiel/telegram-send")
     parser.add_argument("message", help="message(s) to send", nargs="*")
@@ -92,8 +98,17 @@ async def run():
     parser.add_argument("--clean", help="Clean %(prog)s configuration files.", action="store_true")
     parser.add_argument("--timeout", help="Set the read timeout for network operations. (in seconds)",
                         type=float, default=30., action="store")
+    parser.add_argument("--webhook-server", help="Receive Gotify-format HTTP notifications and send them to Telegram.",
+                        action="store_true")
+    parser.add_argument("--webhook-host", default="127.0.0.1",
+                        help="Address for the webhook server (default: %(default)s).")
+    parser.add_argument("--webhook-port", default=58473, type=int,
+                        help="Port for the webhook server (default: %(default)s).")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     args = parser.parse_args()
+
+    if not 1 <= args.webhook_port <= 65535:
+        parser.error("--webhook-port must be between 1 and 65535")
 
     conf : list[str | None]
 
@@ -118,6 +133,26 @@ async def run():
             sys.exit(1)
     elif args.clean:
         return clean()
+
+    if args.webhook_server:
+        async def send_webhook_message(message: str) -> None:
+            for config in conf:
+                await send(messages=[message], conf=config, parse_mode="html", timeout=args.timeout)
+
+        try:
+            with create_webhook_server(args.webhook_host, args.webhook_port, send_webhook_message) as server:
+                def report_webhook_server_ready() -> None:
+                    address = format_webhook_address(args.webhook_host, args.webhook_port)
+                    print(f"Listening for Gotify webhooks on http://{address}", flush=True)
+                    if args.webhook_host not in {"127.0.0.1", "::1", "localhost"}:
+                        print("Warning: this listener has no authentication; only expose it to trusted networks.")
+
+                await serve_webhook_server(server, report_webhook_server_ready)
+                print("\nWebhook server stopped.")
+        except OSError as error:
+            print(markup(format_webhook_start_error(args.webhook_host, args.webhook_port, error), "red"))
+            sys.exit(1)
+        return
 
     if args.parse_mode == "markdown":
         # Use the improved MarkdownV2 format by default
